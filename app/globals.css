@@ -1,0 +1,111 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    @apply bg-white text-ink font-sans;
+    background-image:
+      radial-gradient(ellipse 70% 50% at 50% -10%, rgba(0, 147, 137, 0.08), transparent 70%),
+      linear-gradient(180deg, #ffffff 0%, #fafafa 100%);
+    background-attachment: fixed;
+  }
+
+  ::selection {
+    @apply bg-brand-500/25 text-ink;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: rgba(11, 11, 11, 0.12);
+    border-radius: 8px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(11, 11, 11, 0.22);
+  }
+}
+
+@layer components {
+  .card {
+    @apply rounded-2xl border border-zinc-200/80 bg-white shadow-sm;
+  }
+
+  .card-hover {
+    @apply transition-all duration-200 hover:border-zinc-300 hover:shadow-md;
+  }
+
+  .glow-text {
+    background: linear-gradient(135deg, #00524d 0%, #009389 50%, #2da99d 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .brand-button {
+    @apply inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-brand-500 hover:bg-brand-600 text-white font-semibold text-sm shadow-sm shadow-brand-600/20 transition-all;
+  }
+
+  .accent-button {
+    @apply inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-accent-500 hover:bg-accent-600 text-white font-semibold text-sm shadow-sm shadow-accent-600/20 transition-all;
+  }
+
+  .ghost-button {
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg border border-zinc-200 hover:border-zinc-300 hover:bg-zinc-50 text-sm font-medium text-ink transition-all;
+  }
+
+  .grid-bg {
+    background-image:
+      linear-gradient(rgba(11, 11, 11, 0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(11, 11, 11, 0.04) 1px, transparent 1px);
+    background-size: 48px 48px;
+    background-position: -1px -1px;
+  }
+
+  .shimmer-bg {
+    background: linear-gradient(
+      110deg,
+      rgba(11, 11, 11, 0) 30%,
+      rgba(0, 147, 137, 0.10) 50%,
+      rgba(11, 11, 11, 0) 70%
+    );
+    background-size: 200% 100%;
+    animation: shimmer 1.4s linear infinite;
+  }
+
+  .step-line {
+    @apply relative pl-6;
+  }
+
+  .step-line::before {
+    content: '';
+    position: absolute;
+    left: 7px;
+    top: 18px;
+    bottom: -6px;
+    width: 2px;
+    background: linear-gradient(180deg, rgba(0, 147, 137, 0.4), transparent);
+  }
+
+  .step-line:last-child::before {
+    display: none;
+  }
+}
