@@ -55,14 +55,32 @@ Products/services: ${(ctx.productsOrServices || []).join(', ') || '(none listed)
         .join('\n\n')
     : '(no knowledge base entries)';
 
+  const kbCount = kb.length;
+  const kbHeader = kbCount > 0
+    ? `# CLIENT KNOWLEDGE BASE — ${kbCount} ENTRIES — read carefully to understand WHO this client is
+
+The KB is how you learn the client: their positioning, their expertise depth, the products and concepts they care about, the way they actually write. Treat it like onboarding material for a new freelance writer.
+
+What to USE the KB for:
+1. VOICE & TONE — mirror the KB's register, vocabulary, sentence rhythm. If the KB is casual, the outline's voiceNotes should be casual. If technical, technical.
+2. POSITIONING — when the outline names the client's space (industry, audience, value prop), frame it the way the KB does. Don't reinvent how the brand talks about itself.
+3. EXPERTISE DEPTH — match the level of detail the KB demonstrates. If the KB shows deep specialist knowledge, the outline should go deep. If it's intro-level, stay accessible.
+4. FACTS AS AMMUNITION — if a KB fact (a number, a product detail, a case study, a methodology) naturally supports a section's argument, surface it as a keyPoint. Use it because it fits, not to hit a quota.
+
+What NOT to do:
+- Do NOT crowbar KB facts into sections where they don't fit. If the KB has nothing relevant to a section, write that section without forcing KB content into it.
+- Do NOT repeat KB phrasing as filler.
+- Do NOT let KB integration override the user's direction or the topic's actual scope.
+
+`
+    : '# Client knowledge base\n(no KB entries provided)\n';
+
   return `
 
-# Client context (write FOR this brand)
+# Client brand context (write FOR this brand)
 ${ctxBlock}
 
-# Client knowledge base, STUDY THESE
-The voice, vocabulary, sentence rhythm, and subject-matter expertise on display in these KB entries is the BRAND VOICE. Mirror it. The factual claims here are TRUSTED, prefer them over generic web knowledge.
-${kbBlock}`;
+${kbHeader}${kbBlock}`;
 }
 
 export async function runContentOutlineAgent(
@@ -115,12 +133,14 @@ How to enforce:
 
   const prompt = `You are a senior SEO content strategist. Design an outline for an article that will outrank competitors for "${ctx.topic}".
 
+${intentBlock}${wordCountBlock}${renderClientBlock(ctx.client, ctx.knowledgeBase)}
+
+# Topic
+${ctx.topic}
+
 ${HUMAN_STYLE_GUIDE}
 
 The outline's voiceNotes do NOT appear in the article, but the writer will use them. Apply the human-voice rules to all string values in this output.
-${intentBlock}${wordCountBlock}
-# Topic
-${ctx.topic}
 
 # Primary keywords (must hit)
 ${ctx.primaryKeywords.length ? ctx.primaryKeywords.join(', ') : '(none provided)'}
@@ -139,7 +159,13 @@ ${ctx.intentSignals.join(', ') || '(none)'}
 
 # Competitor article corpus (for structural reference)
 ${ctx.competitorTexts.slice(0, 12000)}
-${renderClientBlock(ctx.client, ctx.knowledgeBase)}
+
+# Pre-step: identify the searcher's top questions (DO THIS FIRST, in your head)
+Before designing the outline, mentally answer this:
+"If someone typed '${ctx.topic}' into Google, what are the 5-7 specific questions they actually want answered?"
+Pull these from: the competitor corpus above, the search intent signals, and the keyword cluster.
+The Introduction section's keyPoints are the ANSWERS to the top 3-5 of these questions.
+The FAQ section's keyPoints are the FULL list, ≥8 questions.
 
 # Your job
 Build a SEO-optimised outline:
@@ -158,9 +184,9 @@ Build a SEO-optimised outline:
 
 ## Section 1 (FIRST, always) — "Introduction"
 - heading: "Introduction" (or a topic-appropriate intro heading like "What is X?" — keep it short)
-- purpose: "Summarize the entire article in 2-3 paragraphs so the reader gets the gist immediately. Answer the topic directly. This is the TL;DR / executive summary of the WHOLE piece."
-- keyPoints: list 3-5 of the highest-level takeaways from across the article (these will become the summary sentences)
-- targetWordCount: 180-250 (intentionally short — it's a summary)
+- purpose: "Summarize the article in 2-3 dense paragraphs. The intro should silently address the 3-5 things a person searching '${ctx.topic}' most wants to know — but written as a flowing summary, NOT as Q&A. If a reader stops after this section, they should still have the topic's essentials."
+- keyPoints: list 3-5 short, plain-statement bullets describing what the intro covers. Each is a NORMAL keyPoint (not a question, not "Q: ... A: ..."). Examples: "Define what X is and who it's for", "Explain the most important trade-off", "Name the one thing most people get wrong".
+- targetWordCount: 180-250 (short and dense — every sentence earns its place)
 
 ## Section 2 (SECOND, always) — "Key Highlights"
 - heading: "Key Highlights" (exact wording)
@@ -172,6 +198,7 @@ Build a SEO-optimised outline:
 - Cover sub-topics in logical order: definition, mechanism, who/what, how, when, why, comparisons, edge cases, alternatives
 - Include sections that competitors collectively cover (don't leave coverage gaps)
 - Each body section: 250-400 words
+- When a KB fact (product detail, number, methodology, example) genuinely fits a section's argument, surface it as a keyPoint. When the section is about something the KB doesn't cover, write a normal generic keyPoint — don't force a KB reference where it doesn't fit.
 
 ## Section N-1 (second-to-last, always) — "Conclusion"
 - heading: "Conclusion" (or a topic-appropriate closing heading like "The Bottom Line", "Final Thoughts", "Wrapping Up" — keep it short)
@@ -211,6 +238,26 @@ ${SCHEMA}`;
   );
 
   // Defensive normalization
+  const sections: OutlineSection[] = (result.sections || []).map((s: OutlineSection) => ({
+    heading: s.heading || '',
+    purpose: s.purpose || '',
+    keyPoints: s.keyPoints || [],
+    targetKeywords: s.targetKeywords || [],
+    targetWordCount: typeof s.targetWordCount === 'number' ? s.targetWordCount : 250,
+  }));
+
+  // If the user supplied a word range, DETERMINISTICALLY redistribute section
+  // targets so they sum to a value inside the range. The model often ignores
+  // this part of the brief and emits default 250-400 word body sections, which
+  // makes a 1500-word article come out at 3000.
+  let normalizedSections = sections;
+  let normalizedTotal = result.totalTargetWordCount || sections.reduce((a, s) => a + (s.targetWordCount || 0), 0);
+  if (resolvedMin && resolvedMax && sections.length > 0) {
+    const targetTotal = Math.round((resolvedMin + resolvedMax) / 2);
+    normalizedSections = redistributeSectionTargets(sections, targetTotal);
+    normalizedTotal = normalizedSections.reduce((a, s) => a + (s.targetWordCount || 0), 0);
+  }
+
   return {
     topic: result.topic || ctx.topic,
     metaTitle: result.metaTitle || '',
@@ -218,13 +265,49 @@ ${SCHEMA}`;
     primaryKeywords: result.primaryKeywords || ctx.primaryKeywords,
     secondaryKeywords: result.secondaryKeywords || ctx.secondaryKeywords,
     competitorKeywords: result.competitorKeywords || ctx.competitorKeywords,
-    sections: (result.sections || []).map((s: OutlineSection) => ({
-      heading: s.heading || '',
-      purpose: s.purpose || '',
-      keyPoints: s.keyPoints || [],
-      targetKeywords: s.targetKeywords || [],
-      targetWordCount: typeof s.targetWordCount === 'number' ? s.targetWordCount : undefined,
-    })),
-    totalTargetWordCount: result.totalTargetWordCount || 0,
+    sections: normalizedSections,
+    totalTargetWordCount: normalizedTotal,
   };
+}
+
+/**
+ * Rebalance section word targets so they sum to targetTotal while respecting
+ * each section's structural role (intro/highlights/conclusion/FAQ have caps;
+ * body sections absorb the variance).
+ */
+function redistributeSectionTargets(
+  sections: OutlineSection[],
+  targetTotal: number
+): OutlineSection[] {
+  const classify = (heading: string): 'intro' | 'highlights' | 'conclusion' | 'faq' | 'body' => {
+    const h = heading.toLowerCase();
+    if (/faq|frequently asked/.test(h)) return 'faq';
+    if (/^key highlights?|^highlights?|^key takeaways?/.test(h)) return 'highlights';
+    if (/^conclusion|^the bottom line|^final thoughts?|^wrap(ping)? up|^closing|^summary/.test(h))
+      return 'conclusion';
+    if (/^(introduction|intro|overview|what is)/.test(h)) return 'intro';
+    return 'body';
+  };
+
+  // Allocate fixed budgets to the structural sections first
+  const intro = Math.max(150, Math.round(targetTotal * 0.09));
+  const highlights = Math.max(100, Math.round(targetTotal * 0.06));
+  const conclusion = Math.max(120, Math.round(targetTotal * 0.07));
+  const faq = Math.max(350, Math.round(targetTotal * 0.20));
+
+  const bodyCount = sections.filter((s) => classify(s.heading) === 'body').length;
+  const structuralTotal = intro + highlights + conclusion + faq;
+  const bodyBudget = Math.max(150 * Math.max(1, bodyCount), targetTotal - structuralTotal);
+  const perBody = bodyCount > 0 ? Math.round(bodyBudget / bodyCount) : 0;
+
+  return sections.map((s) => {
+    const kind = classify(s.heading);
+    let target: number;
+    if (kind === 'intro') target = intro;
+    else if (kind === 'highlights') target = highlights;
+    else if (kind === 'conclusion') target = conclusion;
+    else if (kind === 'faq') target = faq;
+    else target = perBody;
+    return { ...s, targetWordCount: target };
+  });
 }
